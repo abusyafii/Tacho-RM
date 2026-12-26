@@ -194,7 +194,7 @@ try:
         MENU_OBJECT_PATH,
         DBUSMENU_INTERFACE,
         "GetGroupProperties",
-        GLib.Variant("(aias)", ([1, 2, 3, 10], [])),
+        GLib.Variant("(aias)", ([2, 3, 200], [])),
         GLib.VariantType.new("(a(ia{sv}))"),
         Gio.DBusCallFlags.NONE,
         3000,
@@ -203,10 +203,11 @@ try:
     group_props = dict(props_res.unpack()[0])
     assert "CPU" in group_props[2]["label"] and "%" in group_props[2]["label"]
     assert "RAM" in group_props[3]["label"] and "%" in group_props[3]["label"]
+    assert len(group_props[2]["label"]) <= 28, f"CPU label too wide: {group_props[2]['label']!r}"
+    assert len(group_props[3]["label"]) <= 28, f"RAM label too wide: {group_props[3]['label']!r}"
     assert group_props[2]["enabled"] is True
     assert bytes(group_props[2]["icon-data"]).startswith(b"\x89PNG"), "CPU item must expose PNG icon-data"
-    assert bytes(group_props[1]["icon-data"]).startswith(b"\x89PNG"), "Header must expose Tacho V2 PNG icon-data"
-    assert group_props[10]["type"] == "separator" and group_props[10]["label"] == "CPU"
+    assert group_props[200]["type"] == "separator"
 
     prop_res = conn.call_sync(
         __bus_name__,

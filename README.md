@@ -31,33 +31,25 @@ The result is a crisp, responsive tray indicator that works out of the box on **
   - **Compact Percent**: `CPU 14%  RAM 52%  DSK 68%`
   - **Detailed Capacity**: `CPU 14% | RAM 4.0G/7.6G | DSK 299G/457G`
   - **Icon Only**: Keeps your top panel ultra-clean
-- **Clean, Scannable Dropdown Menu** — Structured native sections (`CPU`, `MEMORY`, `STORAGE`, `CONTROLS`) with live Unicode progress bars (`██████░░░░`), color-coded radial ring gauges (green `< 60%`, amber `60–84%`, red `>= 85%`), load averages, CPU temperature, Swap, and all mounted physical disks.
-- **GTK3 + Cairo Detailed Monitor Window** — Click any metric row or *Open Detailed Monitor...* for live 60-sample rolling sparkline charts, per-core CPU bars, memory/cache/swap breakdown, and a full partition list.
+- **Compact, Scannable Dropdown Menu** — Tightly spaced live rows for CPU, RAM, Swap, and mounted Storage partitions with 6-block progress bars (`████░░`), color-coded radial ring indicators (green `< 60%`, amber `60–84%`, red `>= 85%`), and quick controls without visual clutter.
+- **GTK3 + Cairo Detailed Monitor Window** — Click any metric row or *Detail Monitor* for live 60-sample rolling sparkline charts, per-core CPU bars, memory/cache/swap breakdown, and a full partition list.
 - **Built for Daily Use** — Single-instance D-Bus guard prevents duplicate tray icons, automatic re-registration survives GNOME Shell / panel restarts, and preferences persist cleanly in `~/.config/tacho-rm/config.json`.
 
 ### Dropdown Preview
 
 ```text
-  Tacho RM   v1.0.0                               [Tacho Icon]
-── CPU ───────────────────────────────────────────────────────
-  CPU    24.5%   ███░░░░░░░                        [Live Ring]
-     4 Cores  ·  Load 1.24 · 1.15 · 0.98  ·  52°C
-── MEMORY ────────────────────────────────────────────────────
-  RAM    58.2%   ██████░░░░   4.4 GiB / 7.6 GiB    [Live Ring]
-     Available 3.2 GiB  ·  Cache 2.8 GiB
-  Swap   68.7%   ███████░░░   1.4 GiB / 2.0 GiB    [Live Ring]
-── STORAGE ───────────────────────────────────────────────────
-  ★ /    69.0%   ███████░░░   299 GiB / 457 GiB    [Live Ring]
-     Free 134 GiB  ·  ext4  (/dev/sda3)
-── CONTROLS ──────────────────────────────────────────────────
-  Open Detailed Monitor...
-  Tray Label Format  ▸
-  Update Interval    ▸
-  Primary Storage Mount  ▸
-  ☑ Start Automatically on Login
-──────────────────────────────────────────────────────────────
-  Refresh Now
-  Quit
+CPU 24% ██░░░░ 52°C       [Ring]
+RAM 58% ████░░ 4.4G/7.6G  [Ring]
+Swp 68% ████░░ 1.4G/2.0G  [Ring]
+DSK 69% ████░░ 299G/457G  [Ring]
+────────────────────────────────
+Detail Monitor
+Label     ▸
+Interval  ▸
+Autostart
+────────────────────────────────
+Refresh
+Quit
 ```
 
 ---

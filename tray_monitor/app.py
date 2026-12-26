@@ -32,7 +32,6 @@ from .icon_renderer import (
     format_progress_bar,
     render_icon_pixmaps,
     render_menu_gauge_png,
-    render_menu_logo_png,
     save_static_app_icon,
 )
 from .metrics import (
@@ -46,17 +45,10 @@ from .metrics import (
 LOG = logging.getLogger(__name__)
 
 # Stable DBusMenu item IDs
-ID_HEADER = 1
-ID_SEP_CPU = 10
 ID_CPU = 2
-ID_CPU_META = 11
-ID_SEP_MEM = 12
 ID_RAM = 3
-ID_RAM_META = 13
 ID_SWAP = 4
-ID_SEP_DISKS = 5
-ID_DISK_BASE = 100       # 100..149 for mounted disk primary rows
-ID_DISK_META_BASE = 150  # 150..199 for mounted disk secondary metadata rows
+ID_DISK_BASE = 100       # 100..199 for mounted disk rows
 ID_SEP_ACTIONS = 200
 ID_OPEN_WINDOW = 201
 ID_FORMAT_MENU = 210
@@ -121,7 +113,6 @@ class TrayResourceMonitorApp:
         self._disk_signature: Tuple[str, ...] = ()
         self._has_swap: bool = False
         self._disk_item_ids: Dict[str, int] = {}
-        self._disk_meta_ids: Dict[str, int] = {}
         self._mount_choice_ids: Dict[str, int] = {}
 
         self._loop: Optional[GLib.MainLoop] = None
@@ -232,19 +223,9 @@ class TrayResourceMonitorApp:
 
     def _build_menu_items(self, snapshot: ResourceSnapshot) -> List[MenuItem]:
         self._disk_item_ids.clear()
-        self._disk_meta_ids.clear()
         self._mount_choice_ids.clear()
 
         items: List[MenuItem] = [
-            MenuItem(
-                item_id=ID_HEADER,
-                label=f"{__app_name__}   v{__version__}",
-                enabled=True,
-                icon_data=render_menu_logo_png(32),
-                on_click=self.open_detail_window,
-            ),
-            # --- CPU section ---
-            MenuItem(item_id=ID_SEP_CPU, item_type="separator", label="CPU"),
             MenuItem(
                 item_id=ID_CPU,
                 label=self._format_cpu_menu(snapshot),
@@ -253,23 +234,11 @@ class TrayResourceMonitorApp:
                 on_click=self.open_detail_window,
             ),
             MenuItem(
-                item_id=ID_CPU_META,
-                label=self._format_cpu_meta(snapshot),
-                enabled=False,
-            ),
-            # --- Memory section ---
-            MenuItem(item_id=ID_SEP_MEM, item_type="separator", label="MEMORY"),
-            MenuItem(
                 item_id=ID_RAM,
                 label=self._format_ram_menu(snapshot),
                 enabled=True,
                 icon_data=render_menu_gauge_png(snapshot.memory.percent),
                 on_click=self.open_detail_window,
-            ),
-            MenuItem(
-                item_id=ID_RAM_META,
-                label=self._format_ram_meta(snapshot),
-                enabled=False,
             ),
         ]
 
@@ -284,65 +253,53 @@ class TrayResourceMonitorApp:
                 )
             )
 
-        # --- Storage section ---
-        items.append(MenuItem(item_id=ID_SEP_DISKS, item_type="separator", label="STORAGE"))
-
         if snapshot.disks:
+            multi_disk = len(snapshot.disks) > 1
             for idx, disk in enumerate(snapshot.disks):
                 item_id = ID_DISK_BASE + idx
-                meta_id = ID_DISK_META_BASE + idx
                 self._disk_item_ids[disk.mountpoint] = item_id
-                self._disk_meta_ids[disk.mountpoint] = meta_id
                 items.append(
                     MenuItem(
                         item_id=item_id,
-                        label=self._format_disk_menu(disk, snapshot.primary_disk),
+                        label=self._format_disk_menu(disk, snapshot.primary_disk, multi_disk=multi_disk),
                         enabled=True,
                         icon_data=render_menu_gauge_png(disk.percent),
                         on_click=self.open_detail_window,
                     )
                 )
-                items.append(
-                    MenuItem(
-                        item_id=meta_id,
-                        label=self._format_disk_meta(disk),
-                        enabled=False,
-                    )
-                )
         else:
-            items.append(MenuItem(item_id=ID_DISK_BASE, label="   No storage partitions detected", enabled=False))
+            items.append(MenuItem(item_id=ID_DISK_BASE, label="Disk  N/A", enabled=False))
 
-        # --- Controls section ---
-        items.append(MenuItem(item_id=ID_SEP_ACTIONS, item_type="separator", label="CONTROLS"))
+        items.append(MenuItem(item_id=ID_SEP_ACTIONS, item_type="separator"))
 
         items.append(
             MenuItem(
                 item_id=ID_OPEN_WINDOW,
-                label="Open Detailed Monitor...",
+                label="Detail Monitor",
                 icon_name="utilities-system-monitor-symbolic",
                 on_click=self.open_detail_window,
             )
         )
 
-        # Format submenu
+        # Compact format submenu
         format_children = [
             MenuItem(
                 item_id=ID_FORMAT_COMPACT,
-                label="Compact Percent  (CPU 12%  RAM 48%  DSK 65%)",
+                label="Compact",
                 toggle_type="radio",
                 toggle_state=1 if self._config.label_format == "compact" else 0,
                 on_click=lambda: self.set_label_format("compact"),
             ),
             MenuItem(
                 item_id=ID_FORMAT_DETAILED,
-                label="Detailed Capacity  (CPU | RAM | DSK)",
+                label="Detailed",
                 toggle_type="radio",
                 toggle_state=1 if self._config.label_format == "detailed" else 0,
                 on_click=lambda: self.set_label_format("detailed"),
             ),
             MenuItem(
                 item_id=ID_FORMAT_ICON_ONLY,
-                label="Icon Only  (Save Panel Space)",
+                label="Icon Only",
                 toggle_type="radio",
                 toggle_state=1 if self._config.label_format == "icon-only" else 0,
                 on_click=lambda: self.set_label_format("icon-only"),
@@ -351,19 +308,18 @@ class TrayResourceMonitorApp:
         items.append(
             MenuItem(
                 item_id=ID_FORMAT_MENU,
-                label="Tray Label Format",
+                label="Label",
                 children=format_children,
             )
         )
 
-        # Interval submenu
+        # Compact interval submenu
         interval_children = []
         for idx, sec in enumerate(VALID_INTERVALS):
-            unit = "second" if sec == 1 else "seconds"
             interval_children.append(
                 MenuItem(
                     item_id=ID_INTERVAL_BASE + idx,
-                    label=f"{sec} {unit}",
+                    label=f"{sec}s",
                     toggle_type="radio",
                     toggle_state=1 if self._config.interval_seconds == sec else 0,
                     on_click=lambda s=sec: self.set_interval(s),
@@ -372,13 +328,13 @@ class TrayResourceMonitorApp:
         items.append(
             MenuItem(
                 item_id=ID_INTERVAL_MENU,
-                label="Update Interval",
+                label="Interval",
                 children=interval_children,
             )
         )
 
-        # Primary storage mount selector (if >= 1 mount)
-        if snapshot.disks:
+        # Primary storage mount selector (only shown when > 1 partition is mounted)
+        if len(snapshot.disks) > 1:
             active_mount = snapshot.primary_disk.mountpoint if snapshot.primary_disk else self._config.primary_mount
             mount_children = []
             for idx, disk in enumerate(snapshot.disks):
@@ -387,7 +343,7 @@ class TrayResourceMonitorApp:
                 mount_children.append(
                     MenuItem(
                         item_id=cid,
-                        label=f"{disk.mountpoint}  ({format_bytes(disk.total_bytes, short=True)})",
+                        label=f"{disk.mountpoint} ({format_bytes(disk.total_bytes, short=True)})",
                         toggle_type="radio",
                         toggle_state=1 if disk.mountpoint == active_mount else 0,
                         on_click=lambda m=disk.mountpoint: self.set_primary_mount(m),
@@ -396,7 +352,7 @@ class TrayResourceMonitorApp:
             items.append(
                 MenuItem(
                     item_id=ID_MOUNT_MENU,
-                    label="Primary Storage Mount",
+                    label="Disk",
                     children=mount_children,
                 )
             )
@@ -405,7 +361,7 @@ class TrayResourceMonitorApp:
         items.append(
             MenuItem(
                 item_id=ID_AUTOSTART,
-                label="Start Automatically on Login",
+                label="Autostart",
                 toggle_type="checkmark",
                 toggle_state=1 if is_autostart_enabled(self._config_base_dir) else 0,
                 on_click=self.toggle_autostart,
@@ -416,7 +372,7 @@ class TrayResourceMonitorApp:
         items.append(
             MenuItem(
                 item_id=ID_REFRESH,
-                label="Refresh Now",
+                label="Refresh",
                 icon_name="view-refresh-symbolic",
                 on_click=self.refresh_now,
             )
@@ -434,52 +390,36 @@ class TrayResourceMonitorApp:
     @staticmethod
     def _format_cpu_menu(snapshot: ResourceSnapshot) -> str:
         cpu = snapshot.cpu
-        bar = format_progress_bar(cpu.percent, width=10)
-        return f"CPU   {cpu.percent:5.1f}%   {bar}"
-
-    @staticmethod
-    def _format_cpu_meta(snapshot: ResourceSnapshot) -> str:
-        cpu = snapshot.cpu
-        l1, l5, l15 = cpu.load_avg
-        temp = f"  ·  {cpu.temperature_c:.0f}°C" if cpu.temperature_c is not None else ""
-        cores = "Core" if cpu.core_count == 1 else "Cores"
-        return f"   {cpu.core_count} {cores}  ·  Load {l1:.2f} · {l5:.2f} · {l15:.2f}{temp}"
+        pct = round(cpu.percent)
+        bar = format_progress_bar(cpu.percent, width=6)
+        extra = f"{cpu.temperature_c:.0f}°C" if cpu.temperature_c is not None else f"{cpu.load_avg[0]:.1f}"
+        return f"CPU {pct:2d}% {bar} {extra}"
 
     @staticmethod
     def _format_ram_menu(snapshot: ResourceSnapshot) -> str:
         m = snapshot.memory
-        bar = format_progress_bar(m.percent, width=10)
-        return (
-            f"RAM   {m.percent:5.1f}%   {bar}   "
-            f"{format_bytes(m.used_bytes)} / {format_bytes(m.total_bytes)}"
-        )
-
-    @staticmethod
-    def _format_ram_meta(snapshot: ResourceSnapshot) -> str:
-        m = snapshot.memory
-        return f"   Available {format_bytes(m.available_bytes)}  ·  Cache {format_bytes(m.cached_bytes)}"
+        pct = round(m.percent)
+        bar = format_progress_bar(m.percent, width=6)
+        return f"RAM {pct:2d}% {bar} {format_bytes(m.used_bytes, short=True)}/{format_bytes(m.total_bytes, short=True)}"
 
     @staticmethod
     def _format_swap_menu(snapshot: ResourceSnapshot) -> str:
         m = snapshot.memory
-        bar = format_progress_bar(m.swap_percent, width=10)
-        return (
-            f"Swap  {m.swap_percent:5.1f}%   {bar}   "
-            f"{format_bytes(m.swap_used_bytes)} / {format_bytes(m.swap_total_bytes)}"
-        )
+        pct = round(m.swap_percent)
+        bar = format_progress_bar(m.swap_percent, width=6)
+        return f"Swp {pct:2d}% {bar} {format_bytes(m.swap_used_bytes, short=True)}/{format_bytes(m.swap_total_bytes, short=True)}"
 
     @staticmethod
-    def _format_disk_menu(disk, primary_disk) -> str:
-        star = "★ " if primary_disk and disk.mountpoint == primary_disk.mountpoint else ""
-        bar = format_progress_bar(disk.percent, width=10)
-        return (
-            f"{star}{disk.mountpoint}   {disk.percent:5.1f}%   {bar}   "
-            f"{format_bytes(disk.used_bytes)} / {format_bytes(disk.total_bytes)}"
-        )
-
-    @staticmethod
-    def _format_disk_meta(disk) -> str:
-        return f"   Free {format_bytes(disk.free_bytes)}  ·  {disk.fstype}  ({disk.device})"
+    def _format_disk_menu(disk, primary_disk, multi_disk: bool = False) -> str:
+        pct = round(disk.percent)
+        bar = format_progress_bar(disk.percent, width=6)
+        mount = disk.mountpoint
+        if len(mount) > 8:
+            mount = "…" + mount[-7:]
+        prefix = f"★{mount}" if multi_disk and primary_disk and disk.mountpoint == primary_disk.mountpoint else mount
+        if prefix == "/":
+            prefix = "DSK"
+        return f"{prefix} {pct:2d}% {bar} {format_bytes(disk.used_bytes, short=True)}/{format_bytes(disk.total_bytes, short=True)}"
 
     @staticmethod
     def _format_tooltip_body(snapshot: ResourceSnapshot) -> str:
@@ -515,9 +455,7 @@ class TrayResourceMonitorApp:
             else:
                 label_updates = {
                     ID_CPU: self._format_cpu_menu(snapshot),
-                    ID_CPU_META: self._format_cpu_meta(snapshot),
                     ID_RAM: self._format_ram_menu(snapshot),
-                    ID_RAM_META: self._format_ram_meta(snapshot),
                 }
                 icon_updates = {
                     ID_CPU: render_menu_gauge_png(snapshot.cpu.percent),
@@ -528,14 +466,14 @@ class TrayResourceMonitorApp:
                     icon_updates[ID_SWAP] = render_menu_gauge_png(
                         snapshot.memory.swap_percent, accent="swap"
                     )
+                multi_disk = len(snapshot.disks) > 1
                 for disk in snapshot.disks:
                     item_id = self._disk_item_ids.get(disk.mountpoint)
-                    meta_id = self._disk_meta_ids.get(disk.mountpoint)
                     if item_id is not None:
-                        label_updates[item_id] = self._format_disk_menu(disk, snapshot.primary_disk)
+                        label_updates[item_id] = self._format_disk_menu(
+                            disk, snapshot.primary_disk, multi_disk=multi_disk
+                        )
                         icon_updates[item_id] = render_menu_gauge_png(disk.percent)
-                    if meta_id is not None:
-                        label_updates[meta_id] = self._format_disk_meta(disk)
                 self._menu.update_item_views(
                     label_updates=label_updates,
                     icon_data_updates=icon_updates,
